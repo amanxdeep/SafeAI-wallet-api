@@ -42,7 +42,9 @@ class WalletService {
             throw new ResponseStatusException(BAD_REQUEST, "Accounts must be different");
         }
 
-        // Opposite directions must acquire both row locks in the same order.
+        // In H2, SELECT FOR UPDATE waits for competing writers, then rereads the locked row.
+        // Locks last until commit or rollback. Taking them in ascending account ID order
+        // prevents opposite-direction transfers from deadlocking.
         long first = readBalance(Math.min(from, to), true);
         long second = readBalance(Math.max(from, to), true);
         long source = from < to ? first : second;
