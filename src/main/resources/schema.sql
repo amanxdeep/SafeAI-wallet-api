@@ -2,3 +2,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     balance_paise BIGINT NOT NULL DEFAULT 0 CHECK (balance_paise >= 0)
 );
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    request_key VARCHAR(128) PRIMARY KEY,
+    signature VARCHAR(80) NOT NULL,
+    status SMALLINT NOT NULL
+);

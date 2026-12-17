@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,9 +17,11 @@ class WalletController {
     record Transfer(long fromAccountId, long toAccountId, long amountPaise) {}
 
     private final WalletService wallet;
+    private final Idempotency idempotency;
 
-    WalletController(WalletService wallet) {
+    WalletController(WalletService wallet, Idempotency idempotency) {
         this.wallet = wallet;
+        this.idempotency = idempotency;
     }
 
     @PostMapping("/accounts")
@@ -34,14 +37,20 @@ class WalletController {
     }
 
     @PostMapping("/accounts/{id}/deposits")
-    ResponseEntity<Void> deposit(@PathVariable long id, @RequestBody Deposit deposit) {
-        wallet.deposit(id, deposit.amountPaise());
-        return ResponseEntity.noContent().build();
+    ResponseEntity<Void> deposit(@PathVariable long id, @RequestBody Deposit deposit,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        long amount = deposit.amountPaise();
+        return idempotency.execute(key, "deposit:" + id + ":" + amount,
+                () -> wallet.deposit(id, amount));
     }
 
     @PostMapping("/transfers")
-    ResponseEntity<Void> transfer(@RequestBody Transfer transfer) {
-        wallet.transfer(transfer.fromAccountId(), transfer.toAccountId(), transfer.amountPaise());
-        return ResponseEntity.noContent().build();
+    ResponseEntity<Void> transfer(@RequestBody Transfer transfer,
+            @RequestHeader(value = "Idempotency-Key", required = false) String key) {
+        long from = transfer.fromAccountId();
+        long to = transfer.toAccountId();
+        long amount = transfer.amountPaise();
+        return idempotency.execute(key, "transfer:" + from + ":" + to + ":" + amount,
+                () -> wallet.transfer(from, to, amount));
     }
 }
