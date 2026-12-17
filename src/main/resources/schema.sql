@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS accounts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    balance_paise BIGINT NOT NULL DEFAULT 0 CHECK (balance_paise >= 0)
+);
