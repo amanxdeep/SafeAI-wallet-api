@@ -2,6 +2,7 @@ package com.amanxdeep.wallet;
 
 import java.net.URI;
 
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,7 +25,7 @@ class WalletController {
         this.idempotency = idempotency;
     }
 
-    @PostMapping("/accounts")
+    @PostMapping(value = "/accounts", produces = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<Balance> createAccount() {
         long id = wallet.createAccount();
         return ResponseEntity.created(URI.create("/accounts/" + id + "/balance"))

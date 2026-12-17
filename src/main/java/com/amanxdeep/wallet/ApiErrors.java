@@ -6,6 +6,7 @@ import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -29,7 +30,8 @@ class ApiErrors extends ResponseEntityExceptionHandler {
                     "Invalid JSON. Supply all required fields as whole numbers.";
             default -> HttpStatus.valueOf(status.value()).getReasonPhrase();
         };
-        return new ResponseEntity<>(new ErrorBody(message), headers, status);
+        return ResponseEntity.status(status).headers(headers).contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorBody(message));
     }
 
     @ExceptionHandler(TransientDataAccessException.class)

@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -28,6 +29,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class WalletApiTests {
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private JdbcClient jdbc;
 
     @Test
     void createsAccountsDepositsMoneyAndTransfersIt() throws Exception {
@@ -87,6 +91,51 @@ class WalletApiTests {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
         mvc.perform(get("/accounts/abc/balance"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
+    }
+
+    @Test
+    void rejectsAmbiguousDepositsWithoutChangingTheBalance() throws Exception {
+        long account = createAccount();
+
+        mvc.perform(post("/accounts/{id}/deposits", account).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountPaise\":1,\"amountPaise\":10}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
+        mvc.perform(post("/accounts/{id}/deposits", account).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amountPaise\":10} garbage"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
+
+        assertThat(balance(account)).isZero();
+    }
+
+    @Test
+    void rejectsAmbiguousTransfersWithoutChangingAnyBalance() throws Exception {
+        long sender = createAccount();
+        long recipient = createAccount();
+        long otherRecipient = createAccount();
+        mvc.perform(deposit(sender, "10")).andExpect(status().isNoContent());
+        String transferFields = "\"fromAccountId\":%s,\"toAccountId\":%s,\"amountPaise\":5".formatted(sender, recipient);
+
+        mvc.perform(post("/transfers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{%s,\"toAccountId\":%s}".formatted(transferFields, otherRecipient)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
+        mvc.perform(post("/transfers").contentType(MediaType.APPLICATION_JSON)
+                        .content("{%s} {}".formatted(transferFields)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").isNotEmpty());
+
+        assertThat(balance(sender)).isEqualTo(10);
+        assertThat(balance(recipient)).isZero();
+        assertThat(balance(otherRecipient)).isZero();
+    }
+
+    @Test
+    void rejectsUnsupportedAccountResponseTypeBeforeCreatingAnAccount() throws Exception {
+        String countAccounts = "SELECT COUNT(*) FROM accounts";
+        long before = jdbc.sql(countAccounts).query(Long.class).single();
+
+        mvc.perform(post("/accounts").accept(MediaType.TEXT_PLAIN)).andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.error").value("Not Acceptable"));
+
+        assertThat(jdbc.sql(countAccounts).query(Long.class).single()).isEqualTo(before);
     }
 
     @Test
